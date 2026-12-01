@@ -18,7 +18,7 @@ cmake --build --preset linux-gcc
 # run the tests
 ctest --preset linux-gcc
 ```
-The `linux-gcc-demo` preset builds the demo programs instead, `linux-gcc-lua51` builds against the reference implementation rather than LuaJIT, and `linux-gcc-luau` against Luau. See `CMakePresets.json` for the full list of supported platforms and compilers. See `.github/workflows/ci.yml` to see exactly how CI runners build it on different platforms.
+The `linux-gcc-demo` preset builds the demo programs instead, `linux-gcc-lua51` builds against the reference implementation rather than LuaJIT, and `linux-gcc-luau` against Luau, as `macos-clang-luau`, `windows-msvc-luau` and `emscripten-luau` do on their platforms. See `CMakePresets.json` for the full list of supported platforms and compilers. See `.github/workflows/ci.yml` to see exactly how CI runners build it on different platforms.
 
 To use it from another project, add it with `add_subdirectory` and link `jfclua`. The Lua implementation is chosen with `JFC_LUA_BACKEND`: `luajit` (the default), `lua51` (Lua 5.1.5, the default for Emscripten, iOS, tvOS, watchOS and visionOS, where `luajit` is refused) or `luau`; generation reports which it is.
 

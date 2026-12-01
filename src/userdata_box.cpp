@@ -21,7 +21,6 @@ namespace {
     const char BOXES = 0;   //!< registry: type key -> weak table of address -> box
     const char METHODS = 0; //!< in a registered type's metatable: its methods table
     const char NAME = 0;    //!< in a registered type's metatable: the name it was registered under
-    [[maybe_unused]] const char FIELDS = 0; //!< under Luau, in a box's own metatable: the table of its own fields
 
     const std::string CALL = "__call";
 
@@ -61,60 +60,6 @@ namespace {
         lua_rawset(L, LUA_REGISTRYINDEX);
     }
 
-    //! the index aIndex stands for, counted from the bottom
-    [[nodiscard]] int _absolute(lua_State *const L, const int aIndex) {
-        return aIndex > 0 || aIndex <= LUA_REGISTRYINDEX ? aIndex : lua_gettop(L) + aIndex + 1;
-    }
-
-    //! push the table the box at aBox keeps its own fields in, nil where it has none: its environment under Lua 5.1,
-    //! and under Luau, whose userdata have none, its own metatable's
-    void _push_fields(lua_State *const L, const int aBox) {
-#if defined(JFC_LUA_LUAU)
-        if (!lua_getmetatable(L, aBox)) {
-            lua_pushnil(L);
-
-            return;
-        }
-
-        _push_key(L, &FIELDS);
-        lua_rawget(L, -2);
-        lua_remove(L, -2);
-#else
-        lua_getfenv(L, aBox);
-#endif
-    }
-
-    //! a new, empty table of its own fields for the box at aBox. Under Luau the box is given a copy of its metatable
-    //! to keep it in: there a weak-keyed table would keep a box alive through a field holding the box itself
-    void _give_fields(lua_State *const L, const int aBox) {
-        const int box = _absolute(L, aBox);
-
-#if defined(JFC_LUA_LUAU)
-        lua_getmetatable(L, box);
-
-        const int shared = lua_gettop(L);
-
-        lua_newtable(L);
-        lua_pushnil(L);
-
-        while (lua_next(L, shared)) {
-            lua_pushvalue(L, -2);
-            lua_insert(L, -2);
-            lua_rawset(L, -4);
-        }
-
-        _push_key(L, &FIELDS);
-        lua_newtable(L);
-        lua_rawset(L, -3);
-
-        lua_setmetatable(L, box);
-        lua_pop(L, 1);
-#else
-        lua_newtable(L);
-        lua_setfenv(L, box);
-#endif
-    }
-
     void _fill_common(lua_State *const L) {
         jfc::lua::backend::push_function(L, _destroy_box, "jfc.lua.userdata.__gc");
         lua_setfield(L, -2, "__gc");
@@ -152,7 +97,7 @@ namespace {
 
         lua_pop(L, 1);
 
-        _push_fields(L, 1);
+        jfc::lua::backend::push_fields(L, 1);
 
         if (!lua_istable(L, -1)) return 0;
 
@@ -175,7 +120,7 @@ namespace {
 
         lua_pop(L, 1);
 
-        _push_fields(L, 1);
+        jfc::lua::backend::push_fields(L, 1);
 
         lua_pushvalue(L, 2);
         lua_pushvalue(L, 3);
@@ -272,7 +217,7 @@ namespace jfc::lua::detail {
         if (_push_type_metatable(L, aValue.type_key())) {
             lua_setmetatable(L, -2);
 
-            _give_fields(L, -1);
+            jfc::lua::backend::give_fields(L, -1);
         }
         else {
             _push_generic_metatable(L);
@@ -347,7 +292,7 @@ namespace jfc::lua::detail {
 
         if (method) return false;
 
-        _push_fields(L, aBox);
+        jfc::lua::backend::push_fields(L, aBox);
 
         return true;
     }

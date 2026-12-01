@@ -7,7 +7,6 @@ jfc_add_tests(
         "${CMAKE_CURRENT_LIST_DIR}/array_test.cpp"
         "${CMAKE_CURRENT_LIST_DIR}/call_test.cpp"
         "${CMAKE_CURRENT_LIST_DIR}/call_timer_test.cpp"
-        "${CMAKE_CURRENT_LIST_DIR}/checker_test.cpp"
         "${CMAKE_CURRENT_LIST_DIR}/coroutine_test.cpp"
         "${CMAKE_CURRENT_LIST_DIR}/closure_boundary_test.cpp"
         "${CMAKE_CURRENT_LIST_DIR}/data_table_access_test.cpp"
@@ -45,7 +44,11 @@ jfc_add_tests(
 
 target_include_directories(jfclua_test_0 PRIVATE "${CMAKE_CURRENT_LIST_DIR}/../src/include")
 
+target_compile_definitions(jfclua_test_0 PRIVATE ${_jfc_lua_backend_definition})
+
 if (TARGET jfclua_checker)
+    target_sources(jfclua_test_0 PRIVATE "${CMAKE_CURRENT_LIST_DIR}/checker_test.cpp")
+
     target_link_libraries(jfclua_test_0 PRIVATE jfclua_checker)
 endif()
 

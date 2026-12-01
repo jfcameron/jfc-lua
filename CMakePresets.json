@@ -136,6 +136,19 @@
       }
     },
     {
+      "name": "macos-clang-luau",
+      "displayName": "macOS / clang / libc++ / luau",
+      "inherits": "macos-clang",
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Darwin"
+      },
+      "cacheVariables": {
+        "JFC_LUA_BACKEND": "luau"
+      }
+    },
+    {
       "name": "windows-msvc",
       "displayName": "Windows / MSVC",
       "inherits": "base",
@@ -146,6 +159,19 @@
       },
       "cacheVariables": {
         "CMAKE_CXX_FLAGS": "/W4 /EHs /permissive-"
+      }
+    },
+    {
+      "name": "windows-msvc-luau",
+      "displayName": "Windows / MSVC / luau",
+      "inherits": "windows-msvc",
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Windows"
+      },
+      "cacheVariables": {
+        "JFC_LUA_BACKEND": "luau"
       }
     },
     {
@@ -234,6 +260,15 @@
         "CMAKE_CXX_FLAGS": "-fwasm-exceptions -Wall -Wextra",
         "CMAKE_EXE_LINKER_FLAGS": "-fwasm-exceptions -sALLOW_MEMORY_GROWTH",
         "CMAKE_CROSSCOMPILING_EMULATOR": "node"
+      }
+    },
+    {
+      "name": "emscripten-luau",
+      "displayName": "Emscripten / wasm / luau",
+      "description": "Configure with `emcmake cmake --preset emscripten-luau`, which supplies the toolchain file. Luau is c++, so its errors are WebAssembly's own exceptions too; ctest runs the tests under node.",
+      "inherits": "emscripten",
+      "cacheVariables": {
+        "JFC_LUA_BACKEND": "luau"
       }
     },
     {
@@ -364,6 +399,19 @@
       }
     },
     {
+      "name": "macos-clang-luau",
+      "configurePreset": "macos-clang-luau",
+      "targets": [
+        "jfclua",
+        "jfclua_test_0"
+      ],
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Darwin"
+      }
+    },
+    {
       "name": "windows-msvc",
       "configurePreset": "windows-msvc",
       "configuration": "RelWithDebInfo",
@@ -378,8 +426,30 @@
       }
     },
     {
+      "name": "windows-msvc-luau",
+      "configurePreset": "windows-msvc-luau",
+      "configuration": "RelWithDebInfo",
+      "targets": [
+        "jfclua",
+        "jfclua_test_0"
+      ],
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Windows"
+      }
+    },
+    {
       "name": "emscripten",
       "configurePreset": "emscripten",
+      "targets": [
+        "jfclua",
+        "jfclua_test_0"
+      ]
+    },
+    {
+      "name": "emscripten-luau",
+      "configurePreset": "emscripten-luau",
       "targets": [
         "jfclua",
         "jfclua_test_0"
@@ -552,6 +622,23 @@
       }
     },
     {
+      "name": "macos-clang-luau",
+      "configurePreset": "macos-clang-luau",
+      "filter": {
+        "include": {
+          "name": "jfclua_test_0"
+        }
+      },
+      "output": {
+        "outputOnFailure": true
+      },
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Darwin"
+      }
+    },
+    {
       "name": "windows-msvc",
       "configurePreset": "windows-msvc",
       "configuration": "RelWithDebInfo",
@@ -570,8 +657,38 @@
       }
     },
     {
+      "name": "windows-msvc-luau",
+      "configurePreset": "windows-msvc-luau",
+      "configuration": "RelWithDebInfo",
+      "filter": {
+        "include": {
+          "name": "jfclua_test_0"
+        }
+      },
+      "output": {
+        "outputOnFailure": true
+      },
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Windows"
+      }
+    },
+    {
       "name": "emscripten",
       "configurePreset": "emscripten",
+      "filter": {
+        "include": {
+          "name": "jfclua_test_0"
+        }
+      },
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "emscripten-luau",
+      "configurePreset": "emscripten-luau",
       "filter": {
         "include": {
           "name": "jfclua_test_0"

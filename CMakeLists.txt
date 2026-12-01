@@ -49,10 +49,21 @@ endif()
 
 message(STATUS "jfc-lua: the lua backend is ${JFC_LUA_BACKEND}")
 
+# the interface the backend speaks, whose half of the backend layer is built: Luau's, or Lua 5.1's, which LuaJIT and
+# the reference implementation share
+if (JFC_LUA_BACKEND STREQUAL "luau")
+    set(_jfc_lua_dialect "luau")
+else()
+    set(_jfc_lua_dialect "lua51")
+endif()
+
+# given only to what tells the backends apart: the tests, the bench, and the one macro the dialects spell differently
 if (JFC_LUA_BACKEND STREQUAL "luajit")
-    add_definitions(-DJFC_LUA_LUAJIT)
+    set(_jfc_lua_backend_definition JFC_LUA_LUAJIT)
 elseif (JFC_LUA_BACKEND STREQUAL "luau")
-    add_definitions(-DJFC_LUA_LUAU)
+    set(_jfc_lua_backend_definition JFC_LUA_LUAU)
+else()
+    set(_jfc_lua_backend_definition "")
 endif()
 
 add_subdirectory(extern)
@@ -84,6 +95,7 @@ if (NOT TARGET jfclua)
 
     add_library(jfclua STATIC
         ${CMAKE_CURRENT_SOURCE_DIR}/src/backend.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/backend_${_jfc_lua_dialect}.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/coroutine.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/declarations.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/src/environment.cpp
@@ -116,6 +128,8 @@ if (NOT TARGET jfclua)
         )
 
     target_compile_features(jfclua PUBLIC cxx_std_20)
+
+    target_compile_definitions(jfclua PRIVATE ${_jfc_lua_backend_definition})
 
     if (MSVC)
         target_compile_options(jfclua PRIVATE /EHc-)

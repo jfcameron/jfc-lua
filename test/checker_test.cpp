@@ -2,16 +2,15 @@
 
 #include <jfc/catch.hpp>
 
-#if defined(JFC_LUA_LUAU)
-    #include <jfc/lua/checker.h>
-    #include <jfc/lua/declarations.h>
+#include <jfc/lua/checker.h>
+#include <jfc/lua/declarations.h>
 
-    #include <algorithm>
-    #include <map>
-    #include <memory>
-    #include <optional>
-    #include <string>
-    #include <vector>
+#include <algorithm>
+#include <map>
+#include <memory>
+#include <optional>
+#include <string>
+#include <vector>
 
 using namespace jfc::lua;
 
@@ -275,4 +274,3 @@ TEST_CASE("a script asks to be held to its types among its first comments", "[ch
     REQUIRE_FALSE(checker::strict("local x = 1\n--!strict\n"));
     REQUIRE_FALSE(checker::strict("local x = 1\n"));
 }
-#endif

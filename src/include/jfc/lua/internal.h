@@ -98,6 +98,13 @@ namespace jfc::lua {
 }
 
 namespace jfc::lua::detail {
+    /// \brief stops the run where it has taken longer than its budget, unless whoever set it lets it carry on.
+    /// \see backend::watch_time
+    void check_time_budget(lua_State *L);
+
+    /// \brief told of a lua error nothing was protecting against. \see backend::watch_panics
+    void panicked(lua_State *L);
+
     /// \brief the value at aIndex, appended to aOut; false for a value that cannot cross into c++
     bool to_param(lua_State *L, int aIndex, value_list_type &aOut);
 

@@ -10,7 +10,6 @@
 #include <algorithm>
 #include <chrono>
 #include <cctype>
-#include <cstdlib>
 #include <memory>
 #include <set>
 #include <optional>
@@ -71,92 +70,6 @@ namespace {
         }
     }
 
-#if defined(JFC_LUA_LUAU)
-    //! the table on top replaced by a frozen proxy of it, its metatable frozen too: Luau refuses a write to either,
-    //! rawset's too, and what the host adds to the table is seen through it
-    void _make_readonly(lua_State *const L) {
-        lua_newtable(L);
-
-        lua_newtable(L);
-
-        lua_pushvalue(L, -3);
-        lua_setfield(L, -2, "__index");
-
-        lua_pushboolean(L, 0);
-        lua_setfield(L, -2, "__metatable");
-
-        lua_setreadonly(L, -1, true);
-        lua_setmetatable(L, -2);
-
-        lua_setreadonly(L, -1, true);
-        lua_remove(L, -2);
-    }
-#else
-    int _reject_standard_library_write(lua_State *const L) {
-        return JFC_LUA_RAISE(L, "the standard library is shared by every environment and cannot be "
-            "modified from within one");
-    }
-
-    //! the table on top replaced by a proxy of it, which refuses a write
-    void _make_readonly(lua_State *const L) {
-        lua_newtable(L);
-
-        lua_newtable(L);
-
-        lua_pushvalue(L, -3);
-        lua_setfield(L, -2, "__index");
-
-        jfc::lua::backend::push_function(L, _reject_standard_library_write, "jfc.lua.readonly");
-        lua_setfield(L, -2, "__newindex");
-
-        lua_pushboolean(L, 0);
-        lua_setfield(L, -2, "__metatable");
-
-        lua_setmetatable(L, -2);
-
-        lua_remove(L, -2);
-    }
-
-    //! rawset, refusing a proxy: its own fields would be every environment's
-    int _guarded_rawset(lua_State *const L) {
-        luaL_checktype(L, 1, LUA_TTABLE);
-        luaL_checkany(L, 2);
-        luaL_checkany(L, 3);
-
-        if (lua_getmetatable(L, 1)) {
-            lua_getfield(L, -1, "__newindex");
-
-            const bool shared = lua_tocfunction(L, -1) == _reject_standard_library_write;
-
-            lua_pop(L, 2);
-
-            if (shared) return _reject_standard_library_write(L);
-        }
-
-        lua_settop(L, 3);
-        lua_rawset(L, 1);
-
-        return 1;
-    }
-#endif
-
-    //! under Lua 5.1, vm instructions between looks at the clock
-    [[maybe_unused]] constexpr int INSTRUCTION_CHECK_INTERVAL = 1000;
-
-    //! under Luau, interrupts between looks at the clock
-    [[maybe_unused]] constexpr unsigned INTERRUPT_CHECK_INTERVAL = 64;
-
-    //! the allocator a Luau state is made with, there being no default to take
-    [[maybe_unused]] void *_plain_alloc(void *, void *aBlock, std::size_t, std::size_t aNewSize) {
-        if (aNewSize == 0) {
-            std::free(aBlock);
-
-            return nullptr;
-        }
-
-        return std::realloc(aBlock, aNewSize);
-    }
-
     void *_capped_alloc(void *aUserData, void *aBlock, std::size_t aOldSize, std::size_t aNewSize) {
         auto *const limits = static_cast<interpreter_limits *>(aUserData);
         const std::size_t held = aBlock ? aOldSize : 0;
@@ -182,84 +95,12 @@ namespace {
         return allocated;
     }
 
-    //! stops the run where it has taken longer than its budget, unless whoever set it lets it carry on
-    void _check_time_budget(lua_State *const L) {
-        void *ud = nullptr;
-
-        lua_getallocf(L, &ud);
-
-        auto *const limits = static_cast<interpreter_limits *>(ud);
-
-        if (!limits || limits->timeBudget.count() <= 0) return;
-
-        if (limits->aborted) luaL_error(L, "script exceeded its time budget");
-
-        const auto taken = std::chrono::duration_cast<std::chrono::nanoseconds>(
-            std::chrono::steady_clock::now() - limits->runStarted);
-
-        if (taken <= limits->timeBudget) return;
-
-        bool carryOn = false;
-
-        if (limits->onExhausted) {
-            // a c++ exception thrown here would unwind through the vm and leave it in pieces, so it's treated as "stop"
-            try { carryOn = limits->onExhausted(taken); }
-            catch (...) { carryOn = false; }
-        }
-
-        if (carryOn) {
-            limits->runStarted = std::chrono::steady_clock::now();
-
-            return;
-        }
-
-        limits->aborted = true;
-
-        luaL_error(L, "script exceeded its time budget");
-    }
-
-#if defined(JFC_LUA_LUAU)
-    void _interrupt(lua_State *const L, const int aCollecting) {
-        if (aCollecting >= 0) return;
-
-        void *ud = nullptr;
-
-        lua_getallocf(L, &ud);
-
-        auto *const limits = static_cast<interpreter_limits *>(ud);
-
-        if (limits && ++limits->interrupts % INTERRUPT_CHECK_INTERVAL == 0) _check_time_budget(L);
-    }
-#else
-    void _instruction_hook(lua_State *const L, lua_Debug *) { _check_time_budget(L); }
-#endif
-
     void _ensure_budget_check(lua_State *const L, interpreter_limits *const aLimits) {
         if (!aLimits || aLimits->hookInstalled) return;
 
-#if defined(JFC_LUA_LUAU)
-        lua_callbacks(L)->interrupt = _interrupt;
-#else
-        lua_sethook(L, _instruction_hook, LUA_MASKCOUNT, INSTRUCTION_CHECK_INTERVAL);
-#endif
+        jfc::lua::backend::watch_time(L);
 
         aLimits->hookInstalled = true;
-    }
-
-    //! told of a lua error nothing was protecting against
-    void _panicked(lua_State *const L) {
-        void *ud = nullptr;
-
-        lua_getallocf(L, &ud);
-
-        const auto *const pLimits = static_cast<const interpreter_limits *>(ud);
-
-        if (pLimits && pLimits->onPanic) {
-            const char *const message = lua_tostring(L, -1);
-
-            try { pLimits->onPanic(message ? message : "no description"); }
-            catch (...) {}
-        }
     }
 
     //! base values that cannot reach outside the vm, of either dialect: one a dialect lacks is passed over
@@ -322,7 +163,7 @@ namespace {
                 continue;
             }
 
-            _make_readonly(L);
+            jfc::lua::backend::make_readonly(L);
             lua_setfield(L, -2, name);
         }
 
@@ -349,7 +190,7 @@ namespace {
                 }
             }
 
-            _make_readonly(L);
+            jfc::lua::backend::make_readonly(L);
             lua_setfield(L, -3, "string");
         }
         lua_pop(L, 1);
@@ -359,17 +200,13 @@ namespace {
             _push_filtered_copy(L, -1, SAFE_OS_FIELDS,
                 sizeof(SAFE_OS_FIELDS) / sizeof(*SAFE_OS_FIELDS));
 
-            _make_readonly(L);
+            jfc::lua::backend::make_readonly(L);
             lua_setfield(L, -3, "os");
         }
         lua_pop(L, 1);
 
-#if defined(JFC_LUA_LUAU)
-        lua_setreadonly(L, -1, true);
-#else
-        jfc::lua::backend::push_function(L, _guarded_rawset, "rawset");
-        lua_setfield(L, -2, "rawset");
-#endif
+        jfc::lua::backend::guard_rawset(L);
+        jfc::lua::backend::freeze(L);
 
         return jfc::lua::backend::ref(L);
     }
@@ -387,18 +224,68 @@ namespace {
             lua_pushvalue(L, -2); // key
             lua_pushvalue(L, -2); // value
 
-            if (lua_istable(L, -1)) _make_readonly(L);
+            if (lua_istable(L, -1)) jfc::lua::backend::make_readonly(L);
 
             lua_rawset(L, -5); 
 
             lua_pop(L, 1);    
         }
 
-#if defined(JFC_LUA_LUAU)
-        lua_setreadonly(L, -1, true);
-#endif
+        jfc::lua::backend::freeze(L);
 
         return jfc::lua::backend::ref(L);
+    }
+}
+
+namespace jfc::lua::detail {
+    void check_time_budget(lua_State *const L) {
+        void *ud = nullptr;
+
+        lua_getallocf(L, &ud);
+
+        auto *const limits = static_cast<interpreter_limits *>(ud);
+
+        if (!limits || limits->timeBudget.count() <= 0) return;
+
+        if (limits->aborted) luaL_error(L, "script exceeded its time budget");
+
+        const auto taken = std::chrono::duration_cast<std::chrono::nanoseconds>(
+            std::chrono::steady_clock::now() - limits->runStarted);
+
+        if (taken <= limits->timeBudget) return;
+
+        bool carryOn = false;
+
+        if (limits->onExhausted) {
+            // a c++ exception thrown here would unwind through the vm and leave it in pieces, so it's treated as "stop"
+            try { carryOn = limits->onExhausted(taken); }
+            catch (...) { carryOn = false; }
+        }
+
+        if (carryOn) {
+            limits->runStarted = std::chrono::steady_clock::now();
+
+            return;
+        }
+
+        limits->aborted = true;
+
+        luaL_error(L, "script exceeded its time budget");
+    }
+
+    void panicked(lua_State *const L) {
+        void *ud = nullptr;
+
+        lua_getallocf(L, &ud);
+
+        const auto *const pLimits = static_cast<const interpreter_limits *>(ud);
+
+        if (pLimits && pLimits->onPanic) {
+            const char *const message = lua_tostring(L, -1);
+
+            try { pLimits->onPanic(message ? message : "no description"); }
+            catch (...) {}
+        }
     }
 }
 
@@ -411,29 +298,12 @@ namespace jfc::lua {
         m_pLimits->onExhausted = aPolicy.ON_TIME_BUDGET_EXHAUSTED;
         m_pLimits->onPanic = aPolicy.ON_PANIC;
 
-#if defined(JFC_LUA_LUAU)
-        m_pLimits->innerAlloc = _plain_alloc;
-
-        auto *const state = lua_newstate(_capped_alloc, m_pLimits.get());
+        auto *const state = backend::new_state(_capped_alloc, *m_pLimits);
 
         if (!state) throw exception("could not create a lua state");
-#else
-        auto *const state = luaL_newstate();
-
-        if (!state) throw exception("could not create a lua state");
-
-        m_pLimits->innerAlloc = lua_getallocf(state, &m_pLimits->innerData);
-        m_pLimits->used = static_cast<std::size_t>(lua_gc(state, LUA_GCCOUNT, 0)) * 1024
-            + static_cast<std::size_t>(lua_gc(state, LUA_GCCOUNTB, 0));
-
-        lua_setallocf(state, _capped_alloc, m_pLimits.get());
-#endif
 
         m_pState = std::shared_ptr<lua_State>(state, [limits = m_pLimits](lua_State *pState) {
-#if !defined(JFC_LUA_LUAU)
-            lua_setallocf(pState, limits->innerAlloc, limits->innerData);
-#endif
-            lua_close(pState);
+            backend::close_state(pState, *limits);
 
             // it points at the control block holding this deleter, which holds limits: a cycle unless broken
             limits->state.reset();
@@ -443,15 +313,7 @@ namespace jfc::lua {
 
         auto *L = m_pState.get();
 
-#if defined(JFC_LUA_LUAU)
-        lua_callbacks(L)->panic = [](lua_State *pState, int) { _panicked(pState); };
-#else
-        lua_atpanic(L, [](lua_State *pState) {
-            _panicked(pState);
-
-            return 0;
-        });
-#endif
+        backend::watch_panics(L);
 
         const stack_guard guard(L);
 
@@ -460,15 +322,7 @@ namespace jfc::lua {
     }
 
     void interpreter::_set_up(lua_State *const L) {
-        luaL_openlibs(L);
-
-#if defined(JFC_LUA_LUAU)
-        lua_getglobal(L, "math");
-        lua_getfield(L, -1, "randomseed");
-        lua_pushinteger(L, 0);
-        lua_call(L, 1, 0);
-        lua_pop(L, 1);
-#endif
+        backend::open_libraries(L);
 
         lua_getglobal(L, "jit");
 
@@ -529,9 +383,7 @@ namespace jfc::lua {
             lua_pushvalue(L, -1);
             lua_setfield(L, -2, "_G");
 
-#if defined(JFC_LUA_LUAU)
-            lua_setsafeenv(L, -1, true);
-#endif
+            backend::mark_safe(L);
 
             root = backend::ref(L);
         })) throw exception("could not make an environment: " + *error);
