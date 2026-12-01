@@ -12,7 +12,10 @@
 #include <iomanip>
 #include <limits>
 #include <locale>
+#include <cerrno>
+#include <clocale>
 #include <cmath>
+#include <cstdlib>
 #include <set>
 #include <sstream>
 #include <string>
@@ -328,11 +331,21 @@ namespace jfc::lua {
 #if defined(__cpp_lib_to_chars)
             if (std::from_chars(spelt.data(), spelt.data() + spelt.size(), magnitude).ec != std::errc{}) return {};
 #else
-            std::istringstream in{std::string(spelt)};
+            // libc++ has no floating from_chars macro, and its streams fail subnormals: read as lua does, by strtod
+            std::string spelling(spelt);
 
-            in.imbue(std::locale::classic());
+            if (const auto point = spelling.find('.'); point != std::string::npos)
+                spelling.replace(point, 1, std::localeconv()->decimal_point);
 
-            if (!(in >> magnitude)) return {};
+            char *end = nullptr;
+
+            errno = 0;
+
+            magnitude = std::strtod(spelling.c_str(), &end);
+
+            if (end != spelling.c_str() + spelling.size()) return {};
+
+            if (errno == ERANGE && (magnitude == 0 || std::isinf(magnitude))) return {};
 #endif
 
             return signed_by(magnitude);

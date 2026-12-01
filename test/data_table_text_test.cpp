@@ -575,6 +575,40 @@ TEST_CASE("NaN and the infinities are written as lua writes them, and read back"
     }
 }
 
+TEST_CASE("the extremes of a double survive text, subnormals among them", "[text]") {
+    const std::vector<double> numbers{std::numeric_limits<double>::denorm_min(),
+        -std::numeric_limits<double>::denorm_min(),
+        1e-310,
+        std::numeric_limits<double>::min(),
+        std::nextafter(std::numeric_limits<double>::min(), 0.0),
+        std::numeric_limits<double>::max(),
+        std::numeric_limits<double>::lowest(),
+        std::nextafter(1.0, 2.0)};
+
+    data_table t;
+
+    for (std::size_t i = 0; i < numbers.size(); ++i) t.set(static_cast<double>(i + 1), numbers[i]);
+
+    const auto text = t.to_string();
+
+    INFO(text);
+
+    const auto back = data_table::from_string(text);
+
+    for (std::size_t i = 0; i < numbers.size(); ++i) REQUIRE(back.get_number(static_cast<double>(i + 1)) == numbers[i]);
+
+    REQUIRE(data_table::from_string("{5e-324}").get_number(1) == std::numeric_limits<double>::denorm_min());
+}
+
+TEST_CASE("a number a double cannot hold, rounding to zero or past the largest, is refused", "[text]") {
+    REQUIRE_THROWS_AS(data_table::from_string("{1e400}"), exception);
+    REQUIRE_THROWS_AS(data_table::from_string("{-1e400}"), exception);
+    REQUIRE_THROWS_AS(data_table::from_string("{1e-400}"), exception);
+    REQUIRE_THROWS_AS(data_table::from_string("{2e-324}"), exception);
+
+    REQUIRE(data_table::from_string("{0e-400}").get_number(1) == 0.0);
+}
+
 TEST_CASE("nan and inf, as older versions wrote them, still read", "[text]") {
     const auto back = data_table::from_string("{a=nan,b=inf,c=-inf}");
 
