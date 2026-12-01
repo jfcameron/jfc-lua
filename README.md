@@ -171,8 +171,24 @@ An interpreter can be given a memory budget for the whole state, a memory budget
 
 `collect_garbage` collects in full there and then, freeing what nothing holds and destroying the C++ objects among it. Luau has no `collectgarbage` for a script to call.
 
+### A prompt
+`jfc::lua::ext::console`, in the separate target `jfc::lua_console`, is a prompt over an environment, for a program that lets people type Lua at it: an editor's terminal, an in-game console. The program registers its own functions in an environment, makes a console on it, and gives it the lines typed. It reads nothing itself, so a terminal, a drawn text field and a test drive it the same way, and the program keeps running while it waits for a line.
+
+```cpp
+jfc::lua::ext::console prompt(*pEnvironment);
+
+if (const auto out = prompt.enter(line)) {
+    for (const auto &each : out->printed) std::cout << each << '\n';
+    if (out->result) std::cout << *out->result << '\n';
+    if (out->error) std::cerr << *out->error << '\n';
+}
+else std::cout << ">> ";  // the chunk is unfinished, and the next line goes on with it
+```
+
+A line is an expression if it reads as one, whose values are shown as Lua literals, and statements otherwise. A `local` typed at the prompt lasts to later lines. What a line prints is kept for it; outside a line, `print` does what it did before. `exit()` stops a line or a script, and `leaving()` says it was called. `run` takes a whole script.
+
 ## Installing
-`cmake --install` installs the library, its Lua backend and its headers, and `find_package(jfclua)` provides `jfc::lua`. No Lua header is installed, as none is needed to use the library. `test/consume` is a project that does this.
+`cmake --install` installs the library, its Lua backend, the console and their headers, and `find_package(jfclua)` provides `jfc::lua` and `jfc::lua_console`. No Lua header is installed, as none is needed to use the library. `test/consume` is a project that does this.
 
 ## Benchmarks
 The `linux-gcc-bench`, `linux-gcc-lua51-bench` and `linux-gcc-luau-bench` presets build `jfclua_bench`, which times calls in each direction against the raw Lua API, and counts allocations exactly. It also times a turn of module-like work and, under Lua 5.1, counts its instructions, to say what a million took.

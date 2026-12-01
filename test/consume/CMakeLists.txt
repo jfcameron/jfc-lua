@@ -8,7 +8,7 @@ find_package(jfclua REQUIRED)
 
 add_executable(jfclua_consume main.cpp)
 
-target_link_libraries(jfclua_consume PRIVATE jfc::lua)
+target_link_libraries(jfclua_consume PRIVATE jfc::lua jfc::lua_console)
 
 set_target_properties(jfclua_consume PROPERTIES
     CXX_STANDARD 20

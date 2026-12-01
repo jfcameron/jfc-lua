@@ -148,13 +148,24 @@ if (NOT TARGET jfclua)
         target_compile_features(jfclua_checker PUBLIC cxx_std_20)
     endif()
 
+    # a prompt over an environment, apart from the runtime: only programs with a prompt need it
+    add_library(jfclua_console STATIC ${CMAKE_CURRENT_SOURCE_DIR}/src/ext/console.cpp)
+
+    add_library(jfc::lua_console ALIAS jfclua_console)
+
+    set_target_properties(jfclua_console PROPERTIES EXPORT_NAME lua_console)
+
+    target_link_libraries(jfclua_console PUBLIC jfclua)
+
+    target_compile_features(jfclua_console PUBLIC cxx_std_20)
+
 endif()
 
 if (PROJECT_IS_TOP_LEVEL)
     include(GNUInstallDirs)
     include(CMakePackageConfigHelpers)
 
-    install(TARGETS jfclua ${JFC_LUA_TARGET} ${JFC_LUA_PARTS}
+    install(TARGETS jfclua jfclua_console ${JFC_LUA_TARGET} ${JFC_LUA_PARTS}
         EXPORT jfclua-targets
         ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}")
 
