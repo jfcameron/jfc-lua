@@ -111,6 +111,16 @@ namespace jfc::lua
         /// \brief the function at aFunction, ready to run as a coroutine against this environment
         [[nodiscard]] std::optional<coroutine> make_coroutine(const path &aFunction);
 
+        /// \brief the function at aPath, to keep and call later, as a typed function's function_reference argument is;
+        /// nothing where there is no function there
+        ///
+        /// Called outside any run, it runs under this environment's time budget; called inside one, under what is left
+        /// of that run's. What it refers to lives as long as it, so a host keeping a script's hooks lets each go with
+        /// what holds it.
+        ///
+        /// \throw exception when the read itself fails, as when a metamethod on the way raises an error
+        [[nodiscard]] std::optional<function_reference> read_function(const path &aPath) const;
+
         /// \brief checks for basic syntax errors.
         ///
         /// This is not required to called before running a script, a typical use case

@@ -13,6 +13,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <variant>
 #include <vector>
 
@@ -150,6 +151,9 @@ namespace jfc::lua
         /// \brief the at most two boolean keyed fields, indexed by the key itself
         std::array<std::optional<value_type>, 2> m_BooleanFields;
     };
+
+    /// \brief aText as a lua string literal, quoted and escaped as to_string writes a string
+    [[nodiscard]] std::string string_literal(std::string_view aText);
 }
 
 #endif

@@ -154,6 +154,96 @@ TEST_CASE("a held function keeps its environment's time budget", "[callback][lim
     REQUIRE(mentions(held->call(), "budget"));
 }
 
+TEST_CASE("a function read from an environment is held as a typed function's is", "[callback][limits]") {
+    interpreter interp;
+
+    auto env = interp.make_environment(environment_policy{standard_library::safe, 100ms});
+
+    REQUIRE_FALSE(env->run(R"(
+        hooks = { add = function(a, b) return a + b end, spin = function() while true do end end, name = "x" }
+    )"));
+
+    SECTION("**it is called, and lasts its table's going**") {
+        auto add = env->read_function("hooks.add");
+
+        REQUIRE(add);
+        REQUIRE_FALSE(env->run("hooks = nil"));
+
+        interp.collect_garbage();
+
+        value_list_type results;
+
+        REQUIRE_FALSE(add->call({2.0, 3.0}, results));
+        REQUIRE(std::get<double>(results.at(0)) == 5);
+    }
+
+    SECTION("**under the environment's time budget**") {
+        auto spin = env->read_function("hooks.spin");
+
+        REQUIRE(spin);
+        REQUIRE(mentions(spin->call(), "budget"));
+    }
+
+    SECTION("**and is let go of when c++ does**") {
+        REQUIRE_FALSE(env->run(R"(
+            local n = 0
+
+            hooks.bump = function() n = n + 1 return n end
+            weak = setmetatable({ hooks.bump }, { __mode = "v" })
+        )"));
+
+        auto bump = env->read_function("hooks.bump");
+
+        REQUIRE(bump);
+        REQUIRE_FALSE(env->run("hooks = nil"));
+
+        interp.collect_garbage();
+        REQUIRE_FALSE(env->run("out = weak[1] == nil"));
+        REQUIRE(env->read_boolean("out") == false);
+
+        bump.reset();
+
+        interp.collect_garbage();
+        REQUIRE_FALSE(env->run("out = weak[1] == nil"));
+        REQUIRE(env->read_boolean("out") == true);
+    }
+
+    SECTION("**nothing where there is no function**") {
+        REQUIRE_FALSE(env->read_function("hooks.name"));
+        REQUIRE_FALSE(env->read_function("hooks.missing"));
+        REQUIRE_FALSE(env->read_function("nowhere.at_all"));
+    }
+
+    SECTION("**and a read that fails says so rather than that there is nothing**") {
+        REQUIRE_FALSE(env->run(R"(hexed = setmetatable({}, { __index = function(_, key) error("no " .. key) end }))"));
+
+        REQUIRE_THROWS_WITH(env->read_function("hexed.tick"), Catch::Matchers::Contains("no tick"));
+    }
+}
+
+TEST_CASE("a function read during a run is kept past it", "[callback]") {
+    interpreter interp;
+
+    auto env = interp.make_environment();
+
+    REQUIRE_FALSE(env->run("function hook(a) return a * 2 end"));
+
+    std::optional<function_reference> kept;
+
+    env->register_function("keep", [&] { kept = env->read_function("hook"); });
+
+    const auto error = env->run("keep()");
+
+    INFO(error.value_or(""));
+    REQUIRE_FALSE(error);
+    REQUIRE(kept);
+
+    value_list_type results;
+
+    REQUIRE_FALSE(kept->call({4.0}, results));
+    REQUIRE(std::get<double>(results.at(0)) == 8);
+}
+
 TEST_CASE("a held function outlives its interpreter object", "[callback]") {
     std::optional<function_reference> held;
 

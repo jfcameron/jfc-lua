@@ -203,9 +203,11 @@ namespace jfc::lua
         std::shared_ptr<const int> m_pReference;
     };
 
-    /// \brief a function a script gave a typed function, to call now or to keep
+    /// \brief a function a script gave a typed function, or one the host read with environment::read_function, to call
+    /// now or to keep
     ///
-    /// It runs in the environment it was made in, under the time budget of the script that gave it.
+    /// It runs in the environment it was made in, under the time budget of the environment it was given to or read
+    /// from.
     ///
     /// \warning it keeps the interpreter's state alive, so keeping one inside something lua owns, such as a registered
     /// closure's captures, keeps both for good
@@ -224,6 +226,7 @@ namespace jfc::lua
 
     private:
         friend class detail::call_frame;
+        friend class environment;
 
         function_reference(std::shared_ptr<lua_State> aState, const int aRegistryReference,
             const std::optional<std::chrono::nanoseconds> aTimeBudget);

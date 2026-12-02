@@ -123,6 +123,20 @@ TEST_CASE("strings that would break the text survive it", "[text]") {
     }
 }
 
+TEST_CASE("a string is quoted on its own as a table's text writes it", "[text]") {
+    REQUIRE(jfc::lua::string_literal("plain") == "\"plain\"");
+    REQUIRE(jfc::lua::string_literal("say \"hi\"\\") == "\"say \\\"hi\\\"\\\\\"");
+    REQUIRE(jfc::lua::string_literal("a\nb\rc\td") == "\"a\\nb\\rc\\td\"");
+    REQUIRE(jfc::lua::string_literal(std::string("\x01\0", 2)) == "\"\\001\\000\"");
+    REQUIRE(jfc::lua::string_literal("") == "\"\"");
+
+    data_table holder;
+
+    holder.set(1.0, std::string("line1\nline2 \"q\""));
+
+    REQUIRE(holder.to_string().find(jfc::lua::string_literal("line1\nline2 \"q\"")) != std::string::npos);
+}
+
 TEST_CASE("text outside ascii survives the round trip", "[text][unicode]") {
     data_table localisation;
 

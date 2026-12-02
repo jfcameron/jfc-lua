@@ -59,7 +59,7 @@ env->register_function("firework", [&](const table_view &aOptions) {
 
 A table it reads may hold anything, since only what is asked for is looked at, and no metamethods run. A nested view gives its place on the Lua stack back when it is destroyed. Use `to_data_table` to keep the contents.
 
-A `function_reference` is a function the script passed, to call during the call or to keep and call later. It runs in the environment that made it, and under the time budget of the environment it was given to. A `reference` takes any value but nil in the same way, so a table can be kept without a copy, and read later as it is by then. Either can be returned. Keeping one inside something Lua owns, such as a registered closure's captures, keeps the interpreter's state alive for good.
+A `function_reference` is a function the script passed, to call during the call or to keep and call later. It runs in the environment that made it, and under the time budget of the environment it was given to. The host can read one too: `environment::read_function(path)` gives the function there, or nothing, under that environment's time budget, so a script's hooks can be kept and called later without finding each by name again. A `reference` takes any value but nil in the same way, so a table can be kept without a copy, and read later as it is by then. Either can be returned. Keeping one inside something Lua owns, such as a registered closure's captures, keeps the interpreter's state alive for good.
 
 A trailing `value_list_type` takes every argument left, for a function that is only partly fixed. On its own it is a function whose arguments are decided at run time, which remains an ordinary way to write one, though typed functions are faster.
 
@@ -108,6 +108,8 @@ Reads return an optional, which is empty if nothing is at the path or what is th
 ### Data tables
 
 A data table is a Lua table restricted to what can be saved: numbers, booleans, strings, and other data tables. Reading one refuses functions, userdata, tables that contain themselves, and nesting deeper than 128 levels, or steps over them if asked to. A data table can be written out as a Lua table literal, and read back from that text without running it as Lua, so a save file is data and cannot run code when it's loaded. `to_string()` writes it on one line; `to_string(4)` writes a field a line, indented four spaces a level, for a file people read and diff. `get` gives whatever a key holds, as a `data_table::value_type`, and `set` takes one back, so a value is copied without asking for each type in turn.
+
+`string_literal(text)` writes one string as `to_string` would, quoted and escaped, for a host writing Lua source of its own.
 
 ### Reading a format
 A `table_reader` reads a data table as a file format says it is. It is made with the fields the format has, and refuses a table holding any other, so a misspelt field is an error rather than a value quietly left at its default. `get` reads a field as the kind it names and refuses any other, saying where it is and what was wanted, as a typed call does:

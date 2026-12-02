@@ -698,6 +698,32 @@ namespace jfc::lua {
         static_cast<interpreter_limits *>(ud)->registered[m_Name][name] = {aDescribe, aYields};
     }
 
+    std::optional<function_reference> environment::read_function(const path &aPath) const {
+        auto *L = state();
+
+        const stack_guard guard(L);
+
+        std::optional<function_reference> out;
+
+        if (const auto error = detail::protect(L, [&](lua_State *) {
+            if (!_read_value(L, registry_reference(), aPath) || !lua_isfunction(L, -1)) return;
+
+            const unbudgeted_scope unbudgeted(L);
+
+            lua_pushvalue(L, -1);
+
+            out = function_reference(m_pState, backend::ref(L), m_TimeBudget);
+        })) {
+            std::ostringstream where;
+
+            where << aPath;
+
+            throw exception("could not read the function at " + where.str() + ": " + *error);
+        }
+
+        return out;
+    }
+
     std::optional<coroutine> environment::make_coroutine(const path &aFunction) {
         auto *L = state();
 

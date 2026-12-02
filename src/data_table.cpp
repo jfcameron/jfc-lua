@@ -392,7 +392,7 @@ namespace jfc::lua {
             aOut << tried.str();
         }
 
-        void _write_quoted(std::ostream &aOut, const std::string &aText) {
+        void _write_quoted(std::ostream &aOut, const std::string_view aText) {
             aOut << '"';
 
             for (const char c : aText) {
@@ -421,6 +421,14 @@ namespace jfc::lua {
     }
 
     void detail::write_number(std::ostream &aOut, const double aValue) { _write_number(aOut, aValue); }
+
+    std::string string_literal(const std::string_view aText) {
+        std::ostringstream out;
+
+        _write_quoted(out, aText);
+
+        return out.str();
+    }
 
     std::optional<std::pair<double, std::size_t>> detail::read_number(const std::string_view aText) {
         return _read_number(aText);
